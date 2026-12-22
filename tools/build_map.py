@@ -35,7 +35,16 @@ def main(west, east):
         low, high = np.array([214, 224, 208.0]), np.array([246, 244, 238.0])
         k = np.clip(h / 800, 0, 1)[..., None]
         image = (low * (1 - k) + high * k) * (0.35 + 0.65 * shade[..., None])
-        image[h < 1] = [166, 200, 220]
+        # Lakes are levelled in the terrain data, so a completely flat 5 by 5 block is water.
+        flat = np.ones_like(h, bool)
+        for i in range(-2, 3):
+            for j in range(-2, 3):
+                flat &= np.abs(np.roll(h, (i, j), (0, 1)) - h) < 0.01
+        lake = np.zeros_like(flat)
+        for i in range(-2, 3):
+            for j in range(-2, 3):
+                lake |= np.roll(flat, (i, j), (0, 1))
+        image[(h < 1) | lake] = [166, 200, 220]
         height = round(WIDTH * h.shape[0] * dy / (h.shape[1] * dx))
         picture = Image.fromarray(image.clip(0, 255).astype(np.uint8)).resize((WIDTH, height), Image.LANCZOS)
         picture.save(PACKAGE / f"map-{spec['id']}.jpg", quality=80)
