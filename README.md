@@ -17,6 +17,9 @@ For each climb the page shows the last 10 days and the next 5:
 - rain and new snow, and the strongest gust
 - hours of possible sun, with the surrounding mountains in the way
 - an ice estimate, with the reasons for it
+- how airy, brittle and thin the ice may be, from the hours it spent forming and thawing
+
+Two maps show where the climbs and the weather stations are.
 
 Each run fetches the whole 10 days again, so there is no gap if you have not run it for a week.
 Older hours stay in `data/weather.db`.
@@ -46,6 +49,9 @@ From research:
   days above freezing with warm nights destabilise ice.
   ([Waterfall ice: mechanical stability of vertical structures, Journal of Glaciology](https://www.cambridge.org/core/journals/journal-of-glaciology/article/waterfall-ice-mechanical-stability-of-vertical-structures/BA97B8E2B265C97A5EE9531506CE4F58))
 
+- Snow that sticks to wet ice, and freezing episodes, give ice full of small bubbles. Collapse often follows rapid cooling.
+  ([Montagnat and others, Waterfall ice: formation, structure and evolution](https://core-prod.cambridgecore.org/core/product/40B6A986541E1A24626192F68A5EED2F/core-reader))
+
 Rules of thumb that have not been checked against real ice, all at the top of `iceweather/analysis.py`
 or in its `assess` function:
 
@@ -53,6 +59,10 @@ or in its `assess` function:
 - Below 10 is too little frost, 10 to 30 is building, above 30 is a good freeze.
 - 12 thawing hours in a day means thawing. 5 mm of rain in 48 hours counts against the ice.
 - A 7 °C drop within 24 hours gives a cooling warning.
+- Airy: 5 cm of snow while the ice formed, a thaw of 6 hours that froze again, or 12 thawing hours in the last
+  72 each raise the level by one, and 15 cm of snow by two.
+- Brittle: likely below −10 °C or after that 7 °C drop, some if the last 24 hours averaged −5 °C or colder.
+- Thin: from the freeze balance, one level higher when it is thawing.
 - Precipitation is all snow at 0 °C and all rain at +2 °C.
 
 What it does not know: whether water is running, how much ice there was 10 days ago, wind chill on the ice,
@@ -63,6 +73,9 @@ It never says that a climb is safe. Check the avalanche forecast at vedur.is.
 
 Positions were picked from the terrain data and may be off. To add or move one, edit `tools/climbs.json` and run
 `tools/build_sites.py`, which explains what it needs.
+
+The page needs every climb to be inside the maps in `iceweather/maps.json`. After changing their bounds, run
+`tools/build_map.py`.
 
 ## Tests
 

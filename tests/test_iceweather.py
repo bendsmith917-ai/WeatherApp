@@ -9,9 +9,9 @@ NOW = datetime(2026, 12, 22, 23)
 STATIONS, SITES = load_config()
 
 
-def rows(temps, rain=0.0):
+def rows(temps, rain=0.0, snow=0.0):
     start = NOW - timedelta(hours=len(temps) - 1)
-    return [{"when": start + timedelta(hours=i), "t": t, "rain": rain} for i, t in enumerate(temps)]
+    return [{"when": start + timedelta(hours=i), "t": t, "rain": rain, "snow": snow} for i, t in enumerate(temps)]
 
 
 class StoreTest(unittest.TestCase):
@@ -70,6 +70,23 @@ class AnalysisTest(unittest.TestCase):
         got = analysis.assess(rows([-1] * 230 + [-12] * 10), NOW)["warnings"]
         self.assertEqual(len(got), 2)
 
+    def test_character(self):
+        def levels(temps, snow=0.0):
+            return {c["name"]: c["level"] for c in analysis.assess(rows(temps, snow=snow), NOW)["character"]}
+        self.assertEqual(levels([-4] * 240), {"Airy": 0, "Brittle": 0, "Thin": 0})
+        self.assertEqual(levels([-4] * 230 + [-12] * 10), {"Airy": 0, "Brittle": 2, "Thin": 0})
+        self.assertEqual(levels([-4] * 240, snow=0.1), {"Airy": 2, "Brittle": 0, "Thin": 0})
+        # One thaw that refroze counts as airy, a long recent one adds to it.
+        self.assertEqual(levels([-4] * 140 + [1] * 8 + [-4] * 92)["Airy"], 1)
+        self.assertEqual(levels([-4] * 200 + [1] * 20 + [-4] * 20)["Airy"], 2)
+        # Snow and thaws from before the present ice formed do not count.
+        self.assertEqual(levels([-1, 2] * 80 + [-4] * 80), {"Airy": 0, "Brittle": 0, "Thin": 1})
+
+    def test_climbs_are_inside_the_maps(self):
+        west, south, east, north = report.load_maps()[0]["bounds"]
+        for place in [*SITES, *STATIONS.values()]:
+            self.assertTrue(west < place["lon"] < east and south < place["lat"] < north, place["name"])
+
     def test_full_run(self):
         store = Store(":memory:")
         start = datetime(2026, 12, 12)
@@ -88,7 +105,7 @@ class AnalysisTest(unittest.TestCase):
         self.assertEqual(first["rain"], 0)
         # Forecast is moved to match the stations: about -3 at this height, not -5.
         self.assertAlmostEqual(future["max"], -3, delta=0.1)
-        page = report.render([got], analysis.gauge_totals(store, NOW), NOW, ["<b>x</b>"])
+        page = report.render([got], STATIONS, analysis.gauge_totals(store, NOW), NOW, ["<b>x</b>"])
         self.assertNotIn("<b>x</b>", page)
 
     def test_empty_history_is_unknown(self):

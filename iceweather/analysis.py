@@ -14,13 +14,17 @@ MAX_LAPSE = 15 / 1000         # reject steeper differences than this between sta
 GAUGES = {1596: "Þingvellir", 1578: "Skrauthólar"}
 
 # Upper limit of each temperature zone in °C. An hour exactly on a limit is in the colder zone.
-ZONES = [("brittle", "−10 or colder", -10.0), ("cold", "−10 to −3", -3.0),
-         ("mild", "−3 to 0", 0.0), ("thaw", "0 to +3", 3.0), ("warm", "above +3", float("inf"))]
+ZONES = [("brittle", "−10 or colder", "forming, brittle", -10.0), ("cold", "−10 to −3", "forming", -3.0),
+         ("mild", "−3 to 0", "forming slowly", 0.0), ("thaw", "0 to +3", "thawing", 3.0),
+         ("warm", "above +3", "thawing fast", float("inf"))]
 
 # Rules of thumb: tune these against what you find on the climbs.
 MELT_FACTOR = 2.0        # one degree day of thaw undoes two of frost
 BUILDING, GOOD = 10, 30  # freeze balance in degree days
 RAIN_LIMIT = 5.0         # mm of rain in 48 h that counts against the ice
+SNOW_IN_ICE = 5.0        # cm of new snow while the ice was forming
+COOLING = 7              # °C of cooling within 24 h
+LEVELS = ["Low", "Some", "Likely"]
 
 
 def key(when):
@@ -28,7 +32,7 @@ def key(when):
 
 
 def zone_of(t):
-    return next(name for name, _, limit in ZONES if t <= limit)
+    return next(name for name, _, _, limit in ZONES if t <= limit)
 
 
 def at_elevation(low, high, z):
@@ -114,7 +118,7 @@ def daily(site, rows):
     out = []
     for date, hours in days.items():
         known = [r for r in hours if r["t"] is not None]
-        zones = {name: 0 for name, _, _ in ZONES}
+        zones = {name: 0 for name, *_ in ZONES}
         for r in known:
             zones[zone_of(r["t"])] += 1
         sun = sun_by_hour(site, datetime(date.year, date.month, date.day))
@@ -132,6 +136,57 @@ def daily(site, rows):
     return out
 
 
+def character(known, day, balance, since, drop):
+    """How airy, brittle and thin the ice may be, from the hours when it formed and thawed.
+
+    `since` is the hour the present ice started to form. Each answer is a level 0 to 2 with its reasons.
+    """
+    ice = [r for r in known if r["when"] >= since]
+    snow = sum(r["snow"] or 0 for r in ice if r["t"] <= 0)
+    # Count a thaw once it has lasted six hours, and only if frost came back after it.
+    thaws, run, pending = 0, 0, False
+    for r in ice:
+        if r["t"] > 0:
+            run += 1
+            pending = pending or run >= 6
+        else:
+            thaws += pending
+            run, pending = 0, False
+    recent = sum(r["t"] > 0 for r in ice[-72:])
+
+    airy, why = 0, []
+    if snow >= SNOW_IN_ICE:
+        airy += 2 if snow >= 3 * SNOW_IN_ICE else 1
+        why.append(f"{snow:.0f} cm of snow fell while it was forming, and snow frozen into ice traps air")
+    if thaws:
+        airy += 1
+        why.append(f"it thawed and froze again {thaws} time{'s' if thaws > 1 else ''}")
+    if recent >= 12:
+        airy += 1
+        why.append(f"it thawed for {recent} of the last 72 hours, which opens holes")
+
+    coldest = min(r["t"] for r in day)
+    mean = sum(r["t"] for r in day) / len(day)
+    if coldest < -10 or drop >= COOLING:
+        brittle = 2
+        because = (f"it was {coldest:.0f} °C in the last 24 hours" if coldest < -10
+                   else f"it cooled {drop:.0f} °C within 24 hours")
+    elif mean <= -5:
+        brittle, because = 1, f"the last 24 hours averaged {mean:.0f} °C"
+    else:
+        brittle, because = 0, "the last 24 hours were mild, so the ice should be softer"
+
+    thin = 2 if balance < BUILDING else 1 if balance < GOOD else 0
+    thin_why = f"freeze balance is {balance:.0f}, and {GOOD} counts as a good freeze"
+    if sum(r["t"] > 0 for r in day) >= 12:
+        thin = min(2, thin + 1)
+        thin_why += ", and it is thawing now"
+    return [{"name": name, "level": level, "label": LEVELS[level], "why": text[0].upper() + text[1:] + "."}
+            for name, level, text in (
+                ("Airy", min(2, airy), "; ".join(why) or "little snow and no thaw while it was forming"),
+                ("Brittle", brittle, because), ("Thin", thin, thin_why))]
+
+
 def assess(rows, when):
     """Ice estimate at `when`, from every hour before it. Returns status, numbers and reasons."""
     past = [r for r in rows if r["when"] <= when]
@@ -142,14 +197,17 @@ def assess(rows, when):
 
     if len(past) < 72 or len(known) < 0.8 * len(past) or len(last(48)) < 40:
         return {"status": "unknown", "label": "Not enough data", "reasons": ["Too many hours are missing."],
-                "warnings": [], "balance": None, "frost": None, "thaw": None}
+                "warnings": [], "character": [], "balance": None, "frost": None, "thaw": None}
 
-    balance = 0.0
+    balance, since = 0.0, known[0]["when"]
     for r in known:
         step = -r["t"] / 24
         balance = max(0.0, balance + (step if step > 0 else step * MELT_FACTOR))
+        if balance == 0:
+            since = r["when"]
     frost = sum(max(0, -r["t"]) for r in known) / 24
     thaw = sum(max(0, r["t"]) for r in known) / 24
+    thaw_hours = sum(r["t"] > 0 for r in known)
     thaw24 = sum(r["t"] > 0 for r in last(24))
     thaw72 = sum(r["t"] > 0 for r in last(72))
     rain48 = total(last(48), "rain") or 0.0
@@ -182,12 +240,14 @@ def assess(rows, when):
     for r in day:
         peak = max(peak, r["t"])
         drop = max(drop, peak - r["t"])
-    if drop >= 7:
+    if drop >= COOLING:
         warnings.append(f"Fast cooling: {drop:.0f} °C within 24 hours. "
                         "Free-standing pillars can crack or collapse.")
     if min(r["t"] for r in day) < -10:
         warnings.append("Colder than −10 °C: expect brittle ice.")
     return {"status": status, "label": label, "reasons": reasons, "warnings": warnings,
+            "character": character(known, day, balance, since, drop),
+            "forming": sum(r["t"] <= 0 for r in known), "thawing": thaw_hours,
             "balance": round(balance, 1), "frost": round(frost, 1), "thaw": round(thaw, 1)}
 
 
