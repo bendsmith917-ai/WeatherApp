@@ -1,0 +1,12 @@
+[
+ {"id": "mulafjall", "name": "Múlafjall, north face", "area": "Hvalfjörður", "lat": 64.3770, "lon": -21.3600,
+  "low": [1685, 1578], "high": [1590], "note": "Fjord side of Múlafjall, around Leikfangaland and Þrennan."},
+ {"id": "brynjudalur-n", "name": "Brynjudalur, north-facing side", "area": "Hvalfjörður", "lat": 64.3513, "lon": -21.3850,
+  "low": [1685, 1578], "high": [1590], "note": "South side of the valley. Often in condition earlier than the rest of it."},
+ {"id": "brynjudalur-s", "name": "Brynjudalur, south-facing side", "area": "Hvalfjörður", "lat": 64.3677, "lon": -21.3300,
+  "low": [1685, 1578], "high": [1590], "note": "Cliffs above Ingunnarstaðir, such as Nálaraugað and Skógrækt."},
+ {"id": "glymsgil", "name": "Glymsgil", "area": "Hvalfjörður", "lat": 64.3885, "lon": -21.2720,
+  "low": [1685, 1578], "high": [1590], "note": "The gorge is narrower than the terrain data can show, so real sun hours are lower than given."},
+ {"id": "eilifsdalur", "name": "Eilífsdalur, headwall", "area": "Kjós", "lat": 64.2570, "lon": -21.6580,
+  "low": [1578, 1685], "high": [1590], "note": "North side of Esja. Known as a dangerous avalanche area: check the avalanche forecast."}
+]

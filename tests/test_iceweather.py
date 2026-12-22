@@ -1,0 +1,102 @@
+import unittest
+from datetime import datetime, timedelta
+
+from iceweather import analysis, report, sources, sun
+from iceweather.__main__ import load_config
+from iceweather.store import Store
+
+NOW = datetime(2026, 12, 22, 23)
+STATIONS, SITES = load_config()
+
+
+def rows(temps, rain=0.0):
+    start = NOW - timedelta(hours=len(temps) - 1)
+    return [{"when": start + timedelta(hours=i), "t": t, "rain": rain} for i, t in enumerate(temps)]
+
+
+class StoreTest(unittest.TestCase):
+    def test_saving_twice_updates_without_duplicates_or_lost_values(self):
+        s = Store(":memory:")
+        s.save_obs(1, [{"time": "2026-12-22T01:00", "t": -1, "r": 2.0}])
+        s.save_obs(1, [{"time": "2026-12-22T01:00", "t": -2, "r": None}])
+        got = s.obs(1, "2026-12-22T00:00", "2026-12-22T23:00")
+        self.assertEqual(len(got), 1)
+        self.assertEqual((got["2026-12-22T01:00"]["t"], got["2026-12-22T01:00"]["r"]), (-2, 2.0))
+
+
+class SourceTest(unittest.TestCase):
+    def test_vedur_null_rain_stays_missing(self):
+        row = sources.parse_vedur([{"station": 1685, "time": "2026-12-22T23:00:00", "t": 2.2, "r": None}])[0]
+        self.assertEqual((row["time"], row["t"], row["r"]), ("2026-12-22T23:00", 2.2, None))
+
+
+class SunTest(unittest.TestCase):
+    def test_reykjavik_noon_height(self):
+        # Solar noon height is 90 - latitude + declination.
+        best = max(sun.position(datetime(2026, 6, 21) + timedelta(minutes=m), 64.13, -21.9)
+                   for m in range(0, 1440, 2))
+        self.assertAlmostEqual(best[0], 90 - 64.13 + 23.44, delta=0.1)
+        self.assertAlmostEqual(best[1], 180, delta=1)
+
+    def test_north_faces_get_no_midwinter_sun_and_south_faces_get_more_in_march(self):
+        site = {s["id"]: s for s in SITES}
+        self.assertEqual(sum(sun.sun_by_hour(site["mulafjall"], datetime(2026, 12, 22))), 0)
+        march = datetime(2027, 3, 15)
+        self.assertGreater(sum(sun.sun_by_hour(site["brynjudalur-s"], march)),
+                           sum(sun.sun_by_hour(site["brynjudalur-n"], march)) + 3)
+
+
+class AnalysisTest(unittest.TestCase):
+    def test_zone_limits(self):
+        self.assertEqual([analysis.zone_of(t) for t in (-10, -9.9, -3, 0, 0.1, 3, 3.1)],
+                         ["brittle", "cold", "cold", "mild", "thaw", "thaw", "warm"])
+
+    def test_temperature_between_stations_follows_inversion(self):
+        self.assertAlmostEqual(analysis.at_elevation((-8, 0), (-4, 800), 400), -6)
+        self.assertAlmostEqual(analysis.at_elevation((0, 0), None, 1000), -6.5)
+        self.assertIsNone(analysis.at_elevation(None, None, 100))
+
+    def test_ice_states(self):
+        def label(temps, rain=0.0):
+            return analysis.assess(rows(temps, rain), NOW)["label"]
+        self.assertEqual(label([-5] * 240), "Good freeze")
+        self.assertEqual(label([2] * 120 + [-5] * 72), "Building")
+        self.assertEqual(label([-5] * 200 + [2] * 14), "Thawing")
+        self.assertEqual(label([-5] * 160 + [2] * 80), "Falling apart")
+        self.assertEqual(label([-0.5] * 240), "Too little frost")
+        self.assertEqual(label([-5] * 200 + [None] * 40), "Not enough data")
+
+    def test_warnings(self):
+        got = analysis.assess(rows([-1] * 230 + [-12] * 10), NOW)["warnings"]
+        self.assertEqual(len(got), 2)
+
+    def test_full_run(self):
+        store = Store(":memory:")
+        start = datetime(2026, 12, 12)
+        site = SITES[0]
+        for h in range(16 * 24):
+            time = analysis.key(start + timedelta(hours=h))
+            if start + timedelta(hours=h) <= NOW:
+                store.save_obs(1685, [{"time": time, "t": -2, "tx": -1, "tn": -3}])
+                store.save_obs(1590, [{"time": time, "t": -6, "tx": -5, "tn": -7}])
+            store.save_model(site["id"], [{"time": time, "t": -5, "precip": 0.1, "cloud": 50, "gust": 9}])
+        got = analysis.analyse(store, site, STATIONS, NOW)
+        first, future = got["days"][0], got["days"][-1]
+        self.assertEqual(len(got["days"]), 16)
+        self.assertEqual(sum(first["zones"].values()), 24)
+        self.assertAlmostEqual(first["snow"], 24 * 0.1 * 0.7)
+        self.assertEqual(first["rain"], 0)
+        # Forecast is moved to match the stations: about -3 at this height, not -5.
+        self.assertAlmostEqual(future["max"], -3, delta=0.1)
+        page = report.render([got], analysis.gauge_totals(store, NOW), NOW, ["<b>x</b>"])
+        self.assertNotIn("<b>x</b>", page)
+
+    def test_empty_history_is_unknown(self):
+        got = analysis.analyse(Store(":memory:"), SITES[0], STATIONS, NOW)
+        self.assertEqual(got["now"]["status"], "unknown")
+        self.assertIsNone(got["days"][0]["max"])
+        self.assertIsNone(got["days"][0]["rain"])
+
+
+if __name__ == "__main__":
+    unittest.main()
