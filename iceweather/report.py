@@ -18,7 +18,7 @@ def load_maps():
 
 def render(results, stations, gauges, now, problems):
     data = {"results": results, "gauges": gauges, "now": now.strftime("%Y-%m-%dT%H:%M"),
-            "problems": problems, "maps": load_maps(), "stations": list(stations.values()), "zones": [{"id": i, "label": label, "does": does} for i, label, does, _ in ZONES]}
+            "problems": problems, "papers": json.loads((HERE / "papers.json").read_text("utf-8")), "maps": load_maps(), "stations": list(stations.values()), "zones": [{"id": i, "label": label, "does": does} for i, label, does, _ in ZONES]}
     # "<" is escaped so that no text in the data can close the script element.
     text = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
     return (HERE / "report.html").read_text("utf-8").replace("/*DATA*/null", text)

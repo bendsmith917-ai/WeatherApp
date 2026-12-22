@@ -40,34 +40,29 @@ and if the model is missing, the gauge at Þingvellir or Skrauthólar stands in 
 
 ## The ice estimate
 
-From research:
+Every statement on the page is marked **Paper**, **Calculated** or **Guess**. The studies are listed on the page and in
+`iceweather/papers.json`, and the physics is in `iceweather/physics.py`. They were read through automated page extracts.
+None of them was done in Iceland.
 
-- Air temperature is the main control on how icefalls grow and melt, and summed frost follows the
-  growth with a delay of about 10 days. Winter sun matters little on north faces.
-  ([Gauthier and others, Journal of Glaciology](https://www.cambridge.org/core/journals/journal-of-glaciology/article/ice-cascade-growth-and-decay-a-thermodynamic-approach/271F447D2A799666FAE9A272ECC3D58F))
-- Fast, large cooling can crack or collapse free-standing pillars, ice below −10 °C is more brittle, and three
-  days above freezing with warm nights destabilise ice.
-  ([Waterfall ice: mechanical stability of vertical structures, Journal of Glaciology](https://www.cambridge.org/core/journals/journal-of-glaciology/article/waterfall-ice-mechanical-stability-of-vertical-structures/BA97B8E2B265C97A5EE9531506CE4F58))
+| Part | What it uses | Behind it |
+|---|---|---|
+| Thickness range | Heat carried out through the ice, hour by hour, from no ice at the start of the history | Calculated from Gauthier 2013 and Oerlemans 2023. The heat loss to the air, 10 to 40 W/m² per °C, is a guess |
+| Thin | Likely if the middle of the range is under 5 cm, low if all of it is above 10 cm | Guesses |
+| Airy: snow | 5 cm of snow while the ice formed, 15 cm counts double | The cause is from Montagnat 2010, the amounts are guesses |
+| Airy: fast freezing | Growth above 1.5 µm per second | Bari and Hallett 1974, measured in water tanks |
+| Airy: refreezing | A thaw of 6 hours that froze again | Guess |
+| Airy: gaps | 12 thawing hours in the last 72 | The cause is from Gauthier 2013, the hours are a guess |
+| Brittle | Temperature in the ice, following the air with an 8 hour delay: −10 °C likely, −5 °C some | Weiss 2011 for the delay (one pillar) and for −10 °C (a working definition). The −5 °C is a guess |
+| Pillar warning | Air cooling 7 °C within 24 hours, stronger above 10 °C | Cracks and collapses in Weiss 2011 and Montagnat 2010 |
+| Falling apart | 72 hours above freezing | Weiss 2011 |
+| Thawing | 12 of the last 24 hours above freezing | Guess |
+| Rain or snow | All snow at 0 °C, all rain at +2 °C | Guess |
 
-- Snow that sticks to wet ice, and freezing episodes, give ice full of small bubbles. Collapse often follows rapid cooling.
-  ([Montagnat and others, Waterfall ice: formation, structure and evolution](https://core-prod.cambridgecore.org/core/product/40B6A986541E1A24626192F68A5EED2F/core-reader))
+Summed frost runs about 10 days behind the measured ice in Gauthier 2013, so early ice can arrive sooner than the cold suggests.
 
-Rules of thumb that have not been checked against real ice, all at the top of `iceweather/analysis.py`
-or in its `assess` function:
-
-- The freeze balance adds frost degree days and takes away thaw at double rate.
-- Below 10 is too little frost, 10 to 30 is building, above 30 is a good freeze.
-- 12 thawing hours in a day means thawing. 5 mm of rain in 48 hours counts against the ice.
-- A 7 °C drop within 24 hours gives a cooling warning.
-- Airy: 5 cm of snow while the ice formed, a thaw of 6 hours that froze again, or 12 thawing hours in the last
-  72 each raise the level by one, and 15 cm of snow by two.
-- Brittle: likely below −10 °C or after that 7 °C drop, some if the last 24 hours averaged −5 °C or colder.
-- Thin: from the freeze balance, one level higher when it is thawing.
-- Precipitation is all snow at 0 °C and all rain at +2 °C.
-
-What it does not know: whether water is running, how much ice there was 10 days ago, wind chill on the ice,
-or ice thickness. Sun is not part of the estimate, only shown beside it.
-It never says that a climb is safe. Check the avalanche forecast at vedur.is.
+What it does not know: whether water is running, how much ice there was when the history starts, or the real thickness.
+Sun is shown but not used in the estimate. Air temperature matters most on north faces, and sun matters more on
+south faces (Gauthier 2015, summary only). It never says that a climb is safe. Check the avalanche forecast at vedur.is.
 
 ## Climbs
 

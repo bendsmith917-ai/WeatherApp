@@ -40,9 +40,12 @@ svg { display:block; width:100%; height:auto; touch-action:pan-y } svg text { fi
 .map button, .num { font:600 13px/1 system-ui,sans-serif; background:#1c2a33; color:#fff; border-radius:50%; padding:0; display:inline-grid; place-items:center }
 .map button { width:26px; height:26px; border:2px solid #fff; cursor:pointer } .map button[aria-pressed=true] { background:#c2185b; width:32px; height:32px; z-index:1 }
 .map .box { border:2px solid #1c2a33; transform:none; pointer-events:none } .num { width:20px; height:20px; font-size:11px; margin-right:6px }
-.traits { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:8px 20px; margin:14px 0 } .traits strong { display:block }
+.traits { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px 24px; margin:14px 0 } .traits strong { display:block }
 .scale { display:inline-flex; gap:3px; margin-right:8px } .scale i { width:16px; height:8px; border-radius:2px; background:var(--line) } .scale i.on { background:var(--ink) }
-a { color:inherit }
+a { color:inherit } .claim { font-size:.875rem; margin:6px 0 }
+.kind { display:inline-block; font-size:.75rem; line-height:1.4; padding:0 6px; margin-right:6px; border:1px solid var(--soft); border-radius:4px }
+.kind.paper { background:var(--ink); color:var(--card); border-color:var(--ink) } .kind.guess { border-style:dashed }
+#papers li { margin:4px 0 }
 .scroll { overflow-x:auto } table { border-collapse:collapse; width:100%; font-size:.875rem; font-variant-numeric:tabular-nums }
 th,td { padding:6px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap }
 th { color:var(--soft); font-weight:500; white-space:normal; vertical-align:bottom; min-width:52px }
@@ -64,6 +67,13 @@ tr.first-forecast td { border-top:2px solid var(--soft) }
 <div id="picker"></div>
 <section id="climb"></section>
 <p class="soft" id="gauges" style="margin-top:20px"></p>
+<h3>What is behind each statement</h3>
+<p class="claim"><span class="kind paper">Paper</span>stated in the study that is linked.</p>
+<p class="claim"><span class="kind derived">Calculated</span>worked out from numbers in studies, not checked on a climb.</p>
+<p class="claim"><span class="kind guess">Guess</span>speculation, with no study behind it.</p>
+<p class="claim">The studies are from the French Alps, Québec, New Hampshire, a Swiss lake and laboratories. None is from Iceland.
+They were read through automated page extracts, not the full printed papers.</p>
+<ul class="soft" id="papers"></ul>
 <p class="soft">This is an estimate from weather data. It has not been checked against real ice, and it does not say
 that a climb is safe. Check avalanche conditions at vedur.is and judge the ice on site.</p>
 <p class="soft">Station data: Veðurstofa Íslands. Precipitation, cloud and forecast: Open-Meteo (CC BY 4.0).
@@ -187,10 +197,13 @@ function drawMaps() {
     $("maps").append(el("div", {}, el("h2", {}, m.title), box));
   });
 }
+const kinds = { paper: "Paper", derived: "Calculated", guess: "Guess" };
+const claim = c => el("p", { className: "claim" }, el("span", { className: "kind " + c.kind }, kinds[c.kind]), c.text + " ",
+  ...c.papers.flatMap((k, i) => [i ? ", " : "", el("a", { href: D.papers[k].url, target: "_blank", rel: "noopener" }, D.papers[k].label)]));
 const traits = ice => el("div", { className: "traits" }, ...ice.character.map(c => {
   const scale = el("span", { className: "scale" }, ...[0, 1, 2].map(k => el("i", { className: k <= c.level ? "on" : "" })));
   scale.setAttribute("aria-hidden", "true");
-  return el("div", {}, el("strong", {}, scale, `${c.name}: ${c.label.toLowerCase()}`), el("span", { className: "soft" }, c.why)) }));
+  return el("div", {}, el("strong", {}, scale, `${c.name}: ${c.label.toLowerCase()}`),  ...c.why.map(claim)) }));
 function show(i) {
   shown = i; W = Math.max(280, $("climb").clientWidth - 40); plot = W - L - R;
   const r = D.results[i], s = r.site, today = r.days.find(d => d.date === D.now.slice(0, 10));
@@ -202,8 +215,8 @@ function show(i) {
     el("p", { className: "soft" }, `${s.area}, ${s.elevation} m, facing ${facing}. ${s.note} `,
       el("a", { href: `https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}`, target: "_blank", rel: "noopener" }, "Open in Google Maps")),
     state(r.now), ...(r.now.character.length ? [traits(r.now), el("p", {}, `Ice was forming for ${r.now.forming} hours and thawing for ${r.now.thawing} hours since ${dayName(r.days[0].date)}.`)] : []),
-    ...r.now.reasons.map(t => el("p", {}, t)),
-    ...r.now.warnings.map(t => el("p", { className: "warn" }, "⚠ " + t)),
+    ...r.now.reasons.map(claim),
+    ...r.now.warnings.map(c => el("div", { className: "warn" }, el("strong", {}, "⚠ Pillars"), claim(c))),
     el("p", {}, `Possible sun today: ${num(today.sun, 1)} h${compare}.`),
     el("h3", {}, "Temperature at the climb, °C"), temperature(r),
     el("h3", {}, "Hours in each temperature zone"), legend(D.zones.map(z => [z.id, `${z.label} °C: ${z.does}`])), zones(r),
@@ -218,6 +231,7 @@ $("problems").append(...D.problems.map(p => el("p", { className: "warn" }, "⚠ 
 $("gauges").textContent = "Rain gauges for comparison, same period: " + D.gauges.map(g =>
   g.mm == null ? `${g.name} no data` : `${g.name} ${num(g.mm, 1)} mm`).join(", ") + ". Gauges catch too little when it snows in wind.";
 D.results.forEach((r, i) => $("picker").append(el("button", { type: "button", onclick: () => show(i) }, el("span", { className: "num" }, String(i + 1)), r.site.name, state(r.now))));
+$("papers").append(...Object.values(D.papers).map(p => el("li", {}, el("a", { href: p.url, target: "_blank", rel: "noopener" }, p.title))));
 drawMaps();
 show(0);
 let width = innerWidth;

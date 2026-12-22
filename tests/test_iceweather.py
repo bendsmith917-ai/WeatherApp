@@ -1,5 +1,7 @@
+import json
 import unittest
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from iceweather import analysis, report, sources, sun
 from iceweather.__main__ import load_config
@@ -59,28 +61,44 @@ class AnalysisTest(unittest.TestCase):
     def test_ice_states(self):
         def label(temps, rain=0.0):
             return analysis.assess(rows(temps, rain), NOW)["label"]
-        self.assertEqual(label([-5] * 240), "Good freeze")
-        self.assertEqual(label([2] * 120 + [-5] * 72), "Building")
+        self.assertEqual(label([-8] * 240), "Good freeze")
+        self.assertEqual(label([2] * 120 + [-5] * 120), "Building")
         self.assertEqual(label([-5] * 200 + [2] * 14), "Thawing")
         self.assertEqual(label([-5] * 160 + [2] * 80), "Falling apart")
         self.assertEqual(label([-0.5] * 240), "Too little frost")
         self.assertEqual(label([-5] * 200 + [None] * 40), "Not enough data")
 
-    def test_warnings(self):
-        got = analysis.assess(rows([-1] * 230 + [-12] * 10), NOW)["warnings"]
-        self.assertEqual(len(got), 2)
+    def test_cooling_warning_has_two_strengths(self):
+        def papers(temps):
+            return [c["papers"] for c in analysis.assess(rows(temps), NOW)["warnings"]]
+        self.assertEqual(papers([-1] * 230 + [-7] * 10), [])
+        self.assertEqual(papers([-1] * 230 + [-9] * 10), [["weiss2011"]])
+        self.assertEqual(papers([-1] * 230 + [-12] * 10), [["montagnat2010", "weiss2011"]])
 
     def test_character(self):
         def levels(temps, snow=0.0):
             return {c["name"]: c["level"] for c in analysis.assess(rows(temps, snow=snow), NOW)["character"]}
-        self.assertEqual(levels([-4] * 240), {"Airy": 0, "Brittle": 0, "Thin": 0})
-        self.assertEqual(levels([-4] * 230 + [-12] * 10), {"Airy": 0, "Brittle": 2, "Thin": 0})
-        self.assertEqual(levels([-4] * 240, snow=0.1), {"Airy": 2, "Brittle": 0, "Thin": 0})
-        # One thaw that refroze counts as airy, a long recent one adds to it.
+        self.assertEqual(levels([-4] * 240), {"Airy": 0, "Brittle": 0, "Thin": 1})
+        # Two cold hours do not chill the ice, a cold day does.
+        self.assertLess(levels([-4] * 238 + [-14] * 2)["Brittle"], 2)
+        self.assertEqual(levels([-4] * 216 + [-14] * 24)["Brittle"], 2)
+        self.assertEqual(levels([-4] * 240, snow=0.1)["Airy"], 2)
         self.assertEqual(levels([-4] * 140 + [1] * 8 + [-4] * 92)["Airy"], 1)
         self.assertEqual(levels([-4] * 200 + [1] * 20 + [-4] * 20)["Airy"], 2)
-        # Snow and thaws from before the present ice formed do not count.
-        self.assertEqual(levels([-1, 2] * 80 + [-4] * 80), {"Airy": 0, "Brittle": 0, "Thin": 1})
+        # A thaw from before the present ice formed does not count.
+        self.assertEqual(levels([-1] * 20 + [5] * 100 + [-4] * 100)["Airy"], 0)
+
+    def test_every_statement_has_a_known_kind_and_source(self):
+        papers = json.loads((Path(analysis.__file__).parent / "papers.json").read_text("utf-8"))
+        used = set()
+        for temps in ([-1] * 230 + [-14] * 24, [-8] * 240, [-5] * 160 + [2] * 80, [-20] * 240, [-5] * 200 + [1] * 14 + [-5] * 9):
+            got = analysis.assess(rows(temps, rain=1, snow=1), NOW)
+            for c in got["reasons"] + got["warnings"] + [w for t in got["character"] for w in t["why"]]:
+                self.assertIn(c["kind"], ("paper", "derived", "guess"))
+                if c["kind"] == "paper":
+                    self.assertTrue(c["papers"], c["text"])
+                used.update(c["papers"])
+        self.assertLessEqual(used, set(papers))
 
     def test_climbs_are_inside_the_maps(self):
         west, south, east, north = report.load_maps()[0]["bounds"]
