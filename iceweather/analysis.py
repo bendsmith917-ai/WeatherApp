@@ -271,10 +271,10 @@ def assess(rows, when):
     warnings = []
     fall = physics.cooling([r["t"] for r in day])
     if fall["seen"] == "collapse":
-        warnings.append(claim("paper", f"The air cooled {degrees(fall['drop'])} within 24 hours. Free-standing pillars have "
+        warnings.append(claim("paper", f"The air cools by {degrees(fall['drop'])} within 24 hours. Free-standing pillars have "
                               "collapsed after cooling of more than 10 °C.", "montagnat2010", "weiss2011"))
     elif fall["seen"] == "crack":
-        warnings.append(claim("paper", f"The air cooled {degrees(fall['drop'])} within 24 hours. A pillar cracked after "
+        warnings.append(claim("paper", f"The air cools by {degrees(fall['drop'])} within 24 hours. A pillar cracked after "
                               "a 7 °C drop overnight.", "weiss2011"))
 
     traits = [("Airy", *airy(known[first:])), ("Brittle", *brittle(physics.ice_temperature(temps)[-len(day):])),
