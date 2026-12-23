@@ -1,6 +1,6 @@
 {
- "1685": {"name": "Þyrill", "elevation": 61.5},
- "1590": {"name": "Skálafell", "elevation": 771.0},
- "1578": {"name": "Skrauthólar", "elevation": 20.0},
- "1596": {"name": "Þingvellir", "elevation": 110.0}
+ "1685": {"name": "Þyrill", "elevation": 61.5, "lat": 64.3877, "lon": -21.4169},
+ "1590": {"name": "Skálafell", "elevation": 771.0, "lat": 64.2405, "lon": -21.4633},
+ "1578": {"name": "Skrauthólar", "elevation": 20.0, "lat": 64.2318, "lon": -21.8046},
+ "1596": {"name": "Þingvellir", "elevation": 110.0, "lat": 64.2807, "lon": -21.0875}
 }

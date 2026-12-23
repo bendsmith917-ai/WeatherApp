@@ -1,0 +1,8 @@
+[
+ {"id": "overview", "title": "Overview", "bounds": [-22.0, 64.10, -21.0, 64.46], "stations": true,
+  "names": [["Hvalfjörður", 64.352, -21.71], ["Kjós", 64.318, -21.50], ["Esja", 64.232, -21.62],
+            ["Reykjavík", 64.135, -21.88], ["Akrafjall", 64.333, -21.925], ["Þingvallavatn", 64.175, -21.13]]},
+ {"id": "inner", "title": "Inner Hvalfjörður", "bounds": [-21.47, 64.335, -21.21, 64.41], "stations": false,
+  "names": [["Múlafjall", 64.3715, -21.372], ["Brynjudalur", 64.3585, -21.36], ["Botnsdalur", 64.3825, -21.31],
+            ["Hvalfjörður", 64.385, -21.445]]}
+]

@@ -1,10 +1,12 @@
 """Turn hourly history into daily numbers and an ice estimate for each climb.
 
-What comes from research, and what is my own rule of thumb, is marked below and
-explained in the README. None of this says that a climb is safe.
+Every statement carries what is behind it: a paper, a calculation from published
+numbers, or a guess. The papers are in papers.json and the ice physics in physics.py.
+None of this says that a climb is safe.
 """
 from datetime import datetime, timedelta
 
+from . import physics
 from .sun import sun_by_hour
 
 HISTORY_DAYS = 10
@@ -14,13 +16,25 @@ MAX_LAPSE = 15 / 1000         # reject steeper differences than this between sta
 GAUGES = {1596: "Þingvellir", 1578: "Skrauthólar"}
 
 # Upper limit of each temperature zone in °C. An hour exactly on a limit is in the colder zone.
-ZONES = [("brittle", "−10 or colder", -10.0), ("cold", "−10 to −3", -3.0),
-         ("mild", "−3 to 0", 0.0), ("thaw", "0 to +3", 3.0), ("warm", "above +3", float("inf"))]
+ZONES = [("brittle", "−10 or colder", "forming, brittle", -10.0), ("cold", "−10 to −3", "forming", -3.0),
+         ("mild", "−3 to 0", "forming slowly", 0.0), ("thaw", "0 to +3", "thawing", 3.0),
+         ("warm", "above +3", "thawing fast", float("inf"))]
 
-# Rules of thumb: tune these against what you find on the climbs.
-MELT_FACTOR = 2.0        # one degree day of thaw undoes two of frost
-BUILDING, GOOD = 10, 30  # freeze balance in degree days
-RAIN_LIMIT = 5.0         # mm of rain in 48 h that counts against the ice
+# Guesses with no study behind them. Tune these against what you find on the climbs.
+SCREW = 10.0             # cm of ice, about the length of a short ice screw
+TOO_THIN = 5.0           # cm in the middle of the range, below which the ice is likely thin
+THAWING_HOURS = 12       # hours above zero in the last 24 that count as thawing now
+SNOW_IN_ICE = 5.0        # cm of new snow while the ice was forming
+REFREEZE_HOURS = 6       # hours of thaw that leave holes when the ice freezes again
+VOID_HOURS = 12          # hours of thaw in the last 72 that open gaps in the ice
+COLD_ICE = -5.0          # °C in the ice, where it starts to feel brittle
+RAIN_SHOWN = 5.0         # mm of rain in 48 h worth mentioning
+
+# From papers.
+BRITTLE_ICE = -10.0      # °C, a working definition of cold ice and not a tested limit [weiss2011]
+WARM_SPELL = 72          # hours above zero, nights included, that are plainly unfavourable [weiss2011]
+
+LEVELS = ["Low", "Some", "Likely"]
 
 
 def key(when):
@@ -28,7 +42,7 @@ def key(when):
 
 
 def zone_of(t):
-    return next(name for name, _, limit in ZONES if t <= limit)
+    return next(name for name, _, _, limit in ZONES if t <= limit)
 
 
 def at_elevation(low, high, z):
@@ -114,7 +128,7 @@ def daily(site, rows):
     out = []
     for date, hours in days.items():
         known = [r for r in hours if r["t"] is not None]
-        zones = {name: 0 for name, _, _ in ZONES}
+        zones = {name: 0 for name, *_ in ZONES}
         for r in known:
             zones[zone_of(r["t"])] += 1
         sun = sun_by_hour(site, datetime(date.year, date.month, date.day))
@@ -132,6 +146,79 @@ def daily(site, rows):
     return out
 
 
+def claim(kind, text, *papers):
+    """One statement on the page. `kind` says what is behind it: paper, derived or guess."""
+    return {"kind": kind, "text": text, "papers": list(papers)}
+
+
+def degrees(t):
+    return f"{t:.0f} °C".replace("-", "−")
+
+
+def airy(ice):
+    """Level 0 to 2 and reasons, from the hours since the present ice started to form."""
+    level, why = 0, []
+    snow = sum(r["snow"] or 0 for r in ice if r["t"] <= 0)
+    if snow >= SNOW_IN_ICE:
+        level += 2 if snow >= 3 * SNOW_IN_ICE else 1
+        why.append(claim("paper", "Snow frozen into wet ice traps air.", "montagnat2010"))
+        why.append(claim("guess", f"{snow:.0f} cm fell while it was forming. How much it takes is a guess."))
+
+    # How fast the front froze, in the windy case, as that is the most likely to trap bubbles.
+    thickness, fast = 0.0, 0
+    for r in ice:
+        fast += physics.bubbles(r["t"], thickness, physics.WINDY) in ("mixed", "bubbly")
+        thickness = physics.sheet([r["t"]], physics.WINDY, thickness)
+    if fast:
+        level += 1
+        why.append(claim("derived", f"It could have frozen fast enough to trap bubbles for {fast} hours, "
+                         "by a limit measured in water tanks.", "bari1974"))
+
+    # Count a thaw only if frost came back after it.
+    thaws, run = 0, 0
+    for r in ice:
+        if r["t"] > 0:
+            run += 1
+        else:
+            thaws += run >= REFREEZE_HOURS
+            run = 0
+    if thaws:
+        level += 1
+        why.append(claim("guess", f"It thawed and froze again {'once' if thaws == 1 else f'{thaws} times'}, "
+                         "which may leave holes. No study was found."))
+    recent = sum(r["t"] > 0 for r in ice[-72:])
+    if recent >= VOID_HOURS:
+        level += 1
+        why.append(claim("paper", "Warm spells can open gaps behind the ice.", "gauthier2013"))
+        why.append(claim("guess", f"It thawed for {recent} of the last 72 hours. How long it takes is a guess."))
+    return min(2, level), why or [claim("guess", "Little snow and no long thaw while it was forming.")]
+
+
+def brittle(ice_day):
+    """Level 0 to 2 and reasons, from the last 24 hours of temperature inside the ice."""
+    coldest = min(ice_day)
+    why = [claim("derived", f"The ice itself got down to about {degrees(coldest)} in the last 24 hours. "
+                 "It follows the air with a delay, measured on one pillar.", "weiss2011")]
+    if coldest <= BRITTLE_ICE:
+        why.append(claim("paper", "Researchers call ice below −10 °C cold, and cracks from a tool spread more easily "
+                         "in it. It is not a tested limit.", "weiss2011"))
+        return 2, why
+    if coldest <= COLD_ICE:
+        why.append(claim("guess", "Counting ice from −5 to −10 °C as partly brittle is a guess."))
+        return 1, why
+    why.append(claim("paper", "Ice near 0 °C can stretch and absorb stress.", "weiss2011"))
+    return 0, why
+
+
+def thin(cm):
+    middle = (cm["low"] + cm["high"]) / 2
+    level = 2 if middle < TOO_THIN else 0 if cm["low"] >= SCREW else 1
+    return level, [
+        claim("derived", f"The cold could have made {cm['low']:.0f} to {cm['high']:.0f} cm since the start of this history, "
+              "if water kept running behind the ice. Less water means less ice.", "gauthier2013", "oerlemans2023"),
+        claim("guess", f"The heat loss to the wind behind that range, and the limits of {TOO_THIN:.0f} and {SCREW:.0f} cm, are guesses.")]
+
+
 def assess(rows, when):
     """Ice estimate at `when`, from every hour before it. Returns status, numbers and reasons."""
     past = [r for r in rows if r["when"] <= when]
@@ -140,55 +227,62 @@ def assess(rows, when):
     def last(hours):
         return [r for r in known if when - r["when"] < timedelta(hours=hours)]
 
+    def thawing(hours):
+        return sum(r["t"] > 0 for r in hours)
+
+    day, warm = last(24), last(WARM_SPELL)
     if len(past) < 72 or len(known) < 0.8 * len(past) or len(last(48)) < 40:
-        return {"status": "unknown", "label": "Not enough data", "reasons": ["Too many hours are missing."],
-                "warnings": [], "balance": None, "frost": None, "thaw": None}
+        return {"status": "unknown", "label": "Not enough data", "warnings": [], "character": [], "cm": None,
+                "reasons": [claim("derived", "Too many hours are missing.")]}
 
-    balance = 0.0
-    for r in known:
-        step = -r["t"] / 24
-        balance = max(0.0, balance + (step if step > 0 else step * MELT_FACTOR))
-    frost = sum(max(0, -r["t"]) for r in known) / 24
-    thaw = sum(max(0, r["t"]) for r in known) / 24
-    thaw24 = sum(r["t"] > 0 for r in last(24))
-    thaw72 = sum(r["t"] > 0 for r in last(72))
-    rain48 = total(last(48), "rain") or 0.0
+    temps = [r["t"] for r in known]
+    cm = physics.thickness_range(temps)
+    # The present ice dates from the last hour when wind and warmth could have melted all of it.
+    thickness, first = 0.0, 0
+    for i, t in enumerate(temps):
+        thickness = physics.sheet([t], physics.WINDY, thickness)
+        if thickness == 0:
+            first = i
+    thin_level, thin_why = thin(cm)
 
-    if len(last(72)) >= 60 and thaw72 >= 0.95 * len(last(72)):
+    if len(warm) >= 60 and thawing(warm) >= 0.95 * len(warm):
         status, label = "bad", "Falling apart"
-        reasons = ["Above freezing for three days, nights included. Ice loses its hold on the rock."]
-    elif thaw24 >= 12:
+        reasons = [claim("paper", "Three days above freezing, nights included, are plainly unfavourable.", "weiss2011")]
+    elif thawing(day) >= THAWING_HOURS:
         status, label = "poor", "Thawing"
-        reasons = [f"Above freezing for {thaw24} of the last 24 hours."]
-    elif balance < BUILDING:
-        status, label = "poor", "Too little frost"
-        reasons = ["Not enough frost since the last thaw to build ice."]
-    elif balance < GOOD:
-        status, label = "fair", "Building"
-        reasons = ["Frost is building ice, but it is probably still thin."]
+        reasons = [claim("guess", f"Above freezing for {thawing(day)} of the last 24 hours. The limit of "
+                         f"{THAWING_HOURS} is a guess.")]
     else:
-        status, label = "good", "Good freeze"
-        reasons = ["A long enough freeze to build ice, if water was running."]
-    reasons.append(f"Freeze balance {balance:.0f} degree days (frost {frost:.0f}, thaw {thaw:.0f}).")
-    if rain48 >= RAIN_LIMIT:
-        reasons.append(f"About {rain48:.0f} mm of rain in the last 48 hours.")
-        if status in ("good", "fair"):
-            status, label = "poor", "Rained on"
+        status, label = [("good", "Good freeze"), ("fair", "Building"), ("poor", "Too little frost")][thin_level]
+        reasons = [claim("paper", "Air temperature is the main control on growth, but real ice also needs water.",
+                         "gauthier2013")]
+
+    days = {}
+    for r in known:
+        days.setdefault(r["when"].date(), []).append(r["t"])
+    frosty = sum(sum(d) / len(d) < 0 for d in days.values())
+    reasons.append(claim("paper", f"{frosty} of {len(days)} days averaged below freezing. On one climb in New Hampshire "
+                         "the number of such days said more about the season than how cold they were.", "voorhis2023"))
+    rain = total(last(48), "rain") or 0.0
+    if rain >= RAIN_SHOWN:
+        reasons.append(claim("paper", f"About {rain:.0f} mm of rain in the last 48 hours. Rain harms mostly by swelling the "
+                             "water behind the ice.", "gauthier2013"))
 
     warnings = []
-    day = last(24)
-    drop = 0.0
-    peak = day[0]["t"]
-    for r in day:
-        peak = max(peak, r["t"])
-        drop = max(drop, peak - r["t"])
-    if drop >= 7:
-        warnings.append(f"Fast cooling: {drop:.0f} °C within 24 hours. "
-                        "Free-standing pillars can crack or collapse.")
-    if min(r["t"] for r in day) < -10:
-        warnings.append("Colder than −10 °C: expect brittle ice.")
+    fall = physics.cooling([r["t"] for r in day])
+    if fall["seen"] == "collapse":
+        warnings.append(claim("paper", f"The air cooled {degrees(fall['drop'])} within 24 hours. Free-standing pillars have "
+                              "collapsed after cooling of more than 10 °C.", "montagnat2010", "weiss2011"))
+    elif fall["seen"] == "crack":
+        warnings.append(claim("paper", f"The air cooled {degrees(fall['drop'])} within 24 hours. A pillar cracked after "
+                              "a 7 °C drop overnight.", "weiss2011"))
+
+    traits = [("Airy", *airy(known[first:])), ("Brittle", *brittle(physics.ice_temperature(temps)[-len(day):])),
+              ("Thin", thin_level, thin_why)]
     return {"status": status, "label": label, "reasons": reasons, "warnings": warnings,
-            "balance": round(balance, 1), "frost": round(frost, 1), "thaw": round(thaw, 1)}
+            "character": [{"name": n, "level": k, "label": LEVELS[k], "why": why} for n, k, why in traits],
+            "forming": len(known) - thawing(known), "thawing": thawing(known),
+            "cm": {k: round(v, 1) for k, v in cm.items()}}
 
 
 def analyse(store, site, stations, now):
