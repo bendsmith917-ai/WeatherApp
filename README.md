@@ -30,6 +30,7 @@ Older hours stay in `data/weather.db`.
 |---|---|
 | Temperature | Veðurstofa Íslands, `api.vedur.is`: Þyrill (62 m), Skrauthólar (20 m), Skálafell (771 m) |
 | Rain and snow at the climb, gusts, cloud, forecast | Open-Meteo, a weather model |
+| Backup forecast when Open-Meteo does not answer, without gusts | MET Norway, `api.met.no` |
 | Rain gauges for comparison | Veðurstofa Íslands: Þingvellir and Skrauthólar |
 | Mountain skyline and cliff direction | Copernicus GLO-30 terrain, 30 m grid |
 
@@ -37,6 +38,7 @@ Older hours stay in `data/weather.db`.
 The temperature at each climb is worked out hour by hour between a low and a high station, which
 also handles days when the valley is colder than the mountain. If stations are missing, the model fills in,
 and if the model is missing, the gauge at Þingvellir or Skrauthólar stands in for past rain and snow.
+MET Norway asks callers to say who they are. Set `ICEWEATHER_CONTACT` to your address to do that.
 
 ## The ice estimate
 
@@ -78,4 +80,4 @@ The page needs every climb to be inside the maps in `iceweather/maps.json`. Afte
 python -m unittest
 ```
 
-Weather data by Veðurstofa Íslands and Open-Meteo (CC BY 4.0). Terrain: Copernicus GLO-30 DEM.
+Weather data by Veðurstofa Íslands, Open-Meteo and MET Norway (CC BY 4.0). Terrain: Copernicus GLO-30 DEM.
