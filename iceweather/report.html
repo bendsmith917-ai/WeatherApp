@@ -76,7 +76,7 @@ They were read through automated page extracts, not the full printed papers.</p>
 <ul class="soft" id="papers"></ul>
 <p class="soft">This is an estimate from weather data. It has not been checked against real ice, and it does not say
 that a climb is safe. Check avalanche conditions at vedur.is and judge the ice on site.</p>
-<p class="soft">Station data: Veðurstofa Íslands. Precipitation, cloud and forecast: Open-Meteo (CC BY 4.0).
+<p class="soft">Station data: Veðurstofa Íslands. Precipitation, cloud and forecast: Open-Meteo, with MET Norway as backup (both CC BY 4.0).
 Terrain and maps: Copernicus GLO-30 DEM.</p>
 </main>
 <div id="tip" hidden></div>
@@ -226,7 +226,9 @@ function show(i) {
       el("div", { className: "warn" }, el("strong", {}, `⚠ Pillars, forecast for ${dayName(d.date)}`), ...d.ice.warnings.map(claim))),
     el("p", { className: "soft" }, `Station temperatures cover ${r.station_hours} of ${r.past_hours} past hours. ` +
       (r.gauge_hours ? `Rain and snow for ${r.gauge_hours} past hours come from the gauge at Þingvellir or Skrauthólar, not from the climb. ` : "") +
-      (r.hourly.some(h => h.forecast && h.t != null) ? `The forecast is shifted by ${signed(r.bias)} °C to match the stations over the last two days.` : "There is no forecast yet.")));
+      (r.hourly.some(h => h.forecast && h.t != null) ? `The forecast is from ${r.forecast.source}, fetched ${dayName(r.forecast.made.slice(0, 10))} at ${r.forecast.made.slice(11)}. ` +
+        (r.forecast.source === "Open-Meteo" ? `It is shifted by ${signed(r.forecast.bias)} °C to match the stations over the last two days.`
+          : `It starts ${signed(r.forecast.bias)} °C from its own value to match the stations, and that shift fades out over 24 hours. It has no gusts. Past gusts after the last Open-Meteo update were measured at the valley station.`) : "There is no forecast yet.")));
 }
 $("stamp").textContent = `Updated ${dayName(D.now.slice(0, 10))} at ${D.now.slice(11)}`;
 $("problems").append(...D.problems.map(p => el("p", { className: "warn" }, "⚠ Could not update " + p)));
