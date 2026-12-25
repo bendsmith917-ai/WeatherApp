@@ -285,7 +285,8 @@ def assess(rows, when):
                              "water behind the ice.", "gauthier2013"))
 
     warnings = []
-    fall = physics.cooling([r["t"] for r in day])
+    # Two days, so that a fall from yesterday evening to this morning is seen whole.
+    fall = physics.cooling([r["t"] for r in last(48)], ending=len(day))
     if fall["seen"] == "collapse":
         warnings.append(claim("paper", f"The air cools by {degrees(fall['drop'])} within 24 hours. Free-standing pillars have "
                               "collapsed after cooling of more than 10 °C.", "montagnat2010", "weiss2011"))

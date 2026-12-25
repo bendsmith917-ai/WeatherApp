@@ -87,6 +87,9 @@ class AnalysisTest(unittest.TestCase):
         self.assertEqual(papers([-1] * 230 + [-7] * 10), [])
         self.assertEqual(papers([-1] * 230 + [-9] * 10), [["weiss2011"]])
         self.assertEqual(papers([-1] * 230 + [-12] * 10), [["montagnat2010", "weiss2011"]])
+        # A front that arrived in the night counts in full the evening after.
+        self.assertEqual(papers([2] * 214 + [-4] * 3 + [-10] * 23), [["montagnat2010", "weiss2011"]])
+        self.assertEqual(papers([2] * 190 + [-10] * 50), [])
 
     def test_character(self):
         def levels(temps, snow=0.0):
