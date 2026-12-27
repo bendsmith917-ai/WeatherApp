@@ -108,12 +108,14 @@ def ice_temperature(temps, lag=ICE_LAG):
     return out
 
 
-def cooling(temps, hours=24):
+def cooling(temps, hours=24, ending=None):
     """Largest fall from a peak to a later low within `hours`, and what followed such falls in the studies.
 
+    With `ending`, only falls that reach their low within the last `ending` hours count.
     'crack' and 'collapse' mean this was seen on a free-standing pillar, not that it will happen.
     """
-    drop = max((max(temps[max(0, i - hours + 1):i + 1]) - t for i, t in enumerate(temps)), default=0.0)
+    drop = max((max(temps[max(0, i - hours + 1):i + 1]) - t for i, t in enumerate(temps)
+                if ending is None or i >= len(temps) - ending), default=0.0)
     seen = "collapse" if drop > COLLAPSE_DROP else "crack" if drop >= CRACK_DROP else None
     return {"drop": drop, "seen": seen}
 

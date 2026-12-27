@@ -28,8 +28,16 @@ def update(store, stations, sites, now):
     try:
         for site, rows in zip(sites, sources.fetch_model(sites, analysis.HISTORY_DAYS, analysis.FORECAST_DAYS + 1)):
             print(f"{site['name']}: {store.save_model(site['id'], rows)} hours")
+        store.set_fetched("Open-Meteo", analysis.key(now))
     except (OSError, ValueError, KeyError) as error:
         problems.append(f"Open-Meteo forecast: {error}")
+        try:
+            for site in sites:
+                rows = sources.fetch_met_norway(site)
+                print(f"{site['name']}: {store.save_backup(site['id'], rows)} hours from MET Norway")
+            store.set_fetched("MET Norway", analysis.key(now))
+        except (OSError, ValueError, KeyError) as error:
+            problems.append(f"MET Norway forecast: {error}")
     for problem in problems:
         print("Failed:", problem)
     return problems

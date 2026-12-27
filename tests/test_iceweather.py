@@ -32,6 +32,19 @@ class SourceTest(unittest.TestCase):
         self.assertEqual((row["time"], row["t"], row["r"]), ("2026-12-22T23:00", 2.2, None))
 
 
+    def test_met_norway_steps_become_hours(self):
+        def entry(time, t, **ahead):
+            return {"time": time, "data": {"instant": {"details": {"air_temperature": t}},
+                                           **{k: {"details": {"precipitation_amount": v}} for k, v in ahead.items()}}}
+        got = sources.parse_met_norway({"properties": {"timeseries": [
+            entry("2026-12-25T11:00:00Z", 0, next_1_hours=1.5, next_6_hours=9),
+            entry("2026-12-25T12:00:00Z", -1, next_6_hours=6.0),
+            entry("2026-12-25T18:00:00Z", -7)]}})
+        self.assertEqual([r["time"][11:13] for r in got], ["11", "12", "13", "14", "15", "16", "17", "18"])
+        self.assertEqual([r["t"] for r in got][:4], [0, -1, -2, -3])
+        self.assertEqual([r.get("precip") for r in got][:4], [None, 1.5, 1.0, 1.0])
+
+
 class SunTest(unittest.TestCase):
     def test_reykjavik_noon_height(self):
         # Solar noon height is 90 - latitude + declination.
@@ -74,6 +87,9 @@ class AnalysisTest(unittest.TestCase):
         self.assertEqual(papers([-1] * 230 + [-7] * 10), [])
         self.assertEqual(papers([-1] * 230 + [-9] * 10), [["weiss2011"]])
         self.assertEqual(papers([-1] * 230 + [-12] * 10), [["montagnat2010", "weiss2011"]])
+        # A front that arrived in the night counts in full the evening after.
+        self.assertEqual(papers([2] * 214 + [-4] * 3 + [-10] * 23), [["montagnat2010", "weiss2011"]])
+        self.assertEqual(papers([2] * 190 + [-10] * 50), [])
 
     def test_character(self):
         def levels(temps, snow=0.0):
@@ -115,6 +131,7 @@ class AnalysisTest(unittest.TestCase):
                 store.save_obs(1685, [{"time": time, "t": -2, "tx": -1, "tn": -3}])
                 store.save_obs(1590, [{"time": time, "t": -6, "tx": -5, "tn": -7}])
             store.save_model(site["id"], [{"time": time, "t": -5, "precip": 0.1, "cloud": 50, "gust": 9}])
+        store.set_fetched("Open-Meteo", analysis.key(NOW))
         got = analysis.analyse(store, site, STATIONS, NOW)
         first, future = got["days"][0], got["days"][-1]
         self.assertEqual(len(got["days"]), 16)
@@ -125,6 +142,29 @@ class AnalysisTest(unittest.TestCase):
         self.assertAlmostEqual(future["max"], -3, delta=0.1)
         page = report.render([got], STATIONS, analysis.gauge_totals(store, NOW), NOW, ["<b>x</b>"])
         self.assertNotIn("<b>x</b>", page)
+
+    def test_backup_forecast_replaces_an_old_one(self):
+        store, site = Store(":memory:"), SITES[0]
+        start = NOW.replace(hour=0) - timedelta(days=10)
+        for h in range(16 * 24):
+            when = start + timedelta(hours=h)
+            time = analysis.key(when)
+            if when <= NOW:
+                store.save_obs(1685, [{"time": time, "t": 0, "fg": 7}])
+                store.save_obs(1596, [{"time": time, "r": 0.2}])
+            store.save_model(site["id"], [{"time": time, "t": 9, "precip": 5, "cloud": 50, "gust": 30}])
+            store.save_backup(site["id"], [{"time": time, "t": -8, "precip": 0.1, "cloud": 50}])
+        store.set_fetched("Open-Meteo", analysis.key(NOW - timedelta(days=1)))
+        store.set_fetched("MET Norway", analysis.key(NOW))
+        got = analysis.analyse(store, site, STATIONS, NOW)
+        self.assertEqual(got["forecast"]["source"], "MET Norway")
+        self.assertAlmostEqual(got["days"][-1]["min"], -8)
+        # The first forecast hour stays close to the stations.
+        first = next(h for h in got["hourly"] if h["forecast"])
+        self.assertGreater(first["t"], -2.5)
+        # Today was only forecast by the old run, so it uses the gauge and the station's gusts.
+        self.assertEqual(got["gauge_hours"], 24)
+        self.assertEqual(got["days"][10]["gust"], 7)
 
     def test_empty_history_is_unknown(self):
         got = analysis.analyse(Store(":memory:"), SITES[0], STATIONS, NOW)

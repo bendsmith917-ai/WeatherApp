@@ -70,6 +70,12 @@ def hourly(store, site, stations, now):
     end = today + timedelta(days=FORECAST_DAYS + 1) - timedelta(hours=1)
     obs = {s: store.obs(s, key(start), key(now)) for s in {*site["low"], *site["high"], *GAUGES}}
     model = store.model(site["id"], key(start), key(end))
+    # Hours after the last fetch hold what was expected then, not what the model later settled on.
+    fetched = store.fetched("Open-Meteo")
+    source, made, backup = "Open-Meteo", fetched, {}
+    if store.fetched("MET Norway") > fetched:
+        source, made = "MET Norway", store.fetched("MET Norway")
+        backup = store.backup(site["id"], key(now), key(end))
 
     def reading(group, time, field):
         for s in group:
@@ -82,9 +88,13 @@ def hourly(store, site, stations, now):
     when = start
     while when <= end:
         time = key(when)
-        m = model.get(time, {})
+        old = when <= now and time > fetched
+        m = {} if old else (backup if backup and when > now else model).get(time, {})
         row = {"when": when, "forecast": when > now, "source": None, "model_t": m.get("t"),
                "cloud": m.get("cloud"), "gust": m.get("gust")}
+        if old:
+            wind = reading(site["low"], time, "fg")
+            row["gust"] = wind[0] if wind else None
         for field in ("t", "tx", "tn"):
             row[field] = None if when > now else at_elevation(
                 reading(site["low"], time, field), reading(site["high"], time, field), site["elevation"])
@@ -104,16 +114,22 @@ def hourly(store, site, stations, now):
     recent = [r["t"] - r["model_t"] for r in rows
               if r["t"] is not None and r["model_t"] is not None and now - r["when"] < timedelta(hours=48)]
     bias = max(-4.0, min(4.0, sum(recent) / len(recent))) if len(recent) >= 12 else 0.0
+    if backup:
+        # No past to compare with, so start from the stations and fade over to the forecast in a day.
+        here = [r["t"] for r in rows if r["when"] <= now and r["t"] is not None and now - r["when"] < timedelta(hours=3)]
+        there = backup.get(key(now), {}).get("t")
+        bias = here[-1] - there if here and there is not None else 0.0
     for r in rows:
         if r["t"] is None and r["model_t"] is not None:
-            r["t"] = r["tx"] = r["tn"] = r["model_t"] + bias
+            fade = max(0.0, 1 - (r["when"] - now) / timedelta(hours=24)) if backup else 1.0
+            r["t"] = r["tx"] = r["tn"] = r["model_t"] + bias * fade
             r["source"] = "model"
         t, p = r["t"], r["precip"]
         r["rain"] = r["snow"] = None
         if t is not None and p is not None:
             r["rain"] = p * rain_share(t)
             r["snow"] = (p - r["rain"]) * 0.7  # cm of new snow per mm of water, as in Open-Meteo
-    return rows, bias
+    return rows, {"bias": round(bias, 1), "source": source, "made": made}
 
 
 def total(rows, field):
@@ -269,12 +285,13 @@ def assess(rows, when):
                              "water behind the ice.", "gauthier2013"))
 
     warnings = []
-    fall = physics.cooling([r["t"] for r in day])
+    # Two days, so that a fall from yesterday evening to this morning is seen whole.
+    fall = physics.cooling([r["t"] for r in last(48)], ending=len(day))
     if fall["seen"] == "collapse":
-        warnings.append(claim("paper", f"The air cooled {degrees(fall['drop'])} within 24 hours. Free-standing pillars have "
+        warnings.append(claim("paper", f"The air cools by {degrees(fall['drop'])} within 24 hours. Free-standing pillars have "
                               "collapsed after cooling of more than 10 °C.", "montagnat2010", "weiss2011"))
     elif fall["seen"] == "crack":
-        warnings.append(claim("paper", f"The air cooled {degrees(fall['drop'])} within 24 hours. A pillar cracked after "
+        warnings.append(claim("paper", f"The air cools by {degrees(fall['drop'])} within 24 hours. A pillar cracked after "
                               "a 7 °C drop overnight.", "weiss2011"))
 
     traits = [("Airy", *airy(known[first:])), ("Brittle", *brittle(physics.ice_temperature(temps)[-len(day):])),
@@ -286,14 +303,14 @@ def assess(rows, when):
 
 
 def analyse(store, site, stations, now):
-    rows, bias = hourly(store, site, stations, now)
+    rows, forecast = hourly(store, site, stations, now)
     days = daily(site, rows)
     for d in days:
         end = datetime.fromisoformat(d["date"]) + timedelta(hours=23)
         d["ice"] = assess(rows, end) if end > now else None
     past = [r for r in rows if not r["forecast"]]
     return {"site": {k: v for k, v in site.items() if k != "horizon"}, "now": assess(rows, now),
-            "days": days, "bias": round(bias, 1),
+            "days": days, "forecast": forecast,
             "station_hours": sum(r["source"] == "stations" for r in past), "past_hours": len(past),
             "gauge_hours": sum(r["gauge"] for r in past),
             "hourly": [{"time": key(r["when"]), "forecast": r["forecast"], "source": r["source"],
