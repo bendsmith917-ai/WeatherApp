@@ -228,7 +228,8 @@ function show(i) {
       (r.gauge_hours ? `Rain and snow for ${r.gauge_hours} past hours come from the gauge at Þingvellir or Skrauthólar, not from the climb. ` : "") +
       (r.hourly.some(h => h.forecast && h.t != null) ? `The forecast is from ${r.forecast.source}, fetched ${dayName(r.forecast.made.slice(0, 10))} at ${r.forecast.made.slice(11)}. ` +
         (r.forecast.source === "Open-Meteo" ? `It is shifted by ${signed(r.forecast.bias)} °C to match the stations over the last two days.`
-          : `It starts ${signed(r.forecast.bias)} °C from its own value to match the stations, and that shift fades out over 24 hours. It has no gusts. Past gusts after the last Open-Meteo update were measured at the valley station.`) : "There is no forecast yet.")));
+          : (r.forecast.corrected ? "It is corrected by how its earlier forecasts compared with the stations. " : "It has not been checked against the stations yet, and it can be many degrees too cold. ") +
+            `It starts ${signed(r.forecast.bias)} °C from that value to match the latest reading, and that shift fades out over 24 hours. It has no gusts. Past gusts after the last Open-Meteo update were measured at the valley station.`) : "There is no forecast yet.")));
 }
 $("stamp").textContent = `Updated ${dayName(D.now.slice(0, 10))} at ${D.now.slice(11)}`;
 $("problems").append(...D.problems.map(p => el("p", { className: "warn" }, "⚠ Could not update " + p)));

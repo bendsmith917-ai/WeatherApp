@@ -166,6 +166,12 @@ class AnalysisTest(unittest.TestCase):
         self.assertEqual(got["gauge_hours"], 24)
         self.assertEqual(got["days"][10]["gust"], 7)
 
+    def test_backup_correction_is_learned_from_old_forecasts(self):
+        self.assertIsNone(analysis.learn_line([(-10, -3)] * 10))
+        start, slope = analysis.learn_line([(-t, 1 - 0.4 * t) for t in range(12)] * 5)
+        self.assertAlmostEqual(start, 1)
+        self.assertAlmostEqual(slope, 0.4)
+
     def test_empty_history_is_unknown(self):
         got = analysis.analyse(Store(":memory:"), SITES[0], STATIONS, NOW)
         self.assertEqual(got["now"]["status"], "unknown")

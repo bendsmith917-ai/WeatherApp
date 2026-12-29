@@ -5,11 +5,13 @@ numbers, or a guess. The papers are in papers.json and the ice physics in physic
 None of this says that a climb is safe.
 """
 from datetime import datetime, timedelta
+from statistics import linear_regression, pstdev
 
 from . import physics
 from .sun import sun_by_hour
 
 HISTORY_DAYS = 10
+LEARN_HOURS = 48          # hours of old backup forecast needed to correct a new one
 FORECAST_DAYS = 5
 STANDARD_LAPSE = -6.5 / 1000  # °C per metre, used when only one station reports
 MAX_LAPSE = 15 / 1000         # reject steeper differences than this between stations
@@ -63,6 +65,20 @@ def rain_share(t):
     return max(0.0, min(1.0, t / 2))
 
 
+def learn_line(pairs):
+    """(start, slope) that turns forecast temperatures into station ones, or None if there is too little to learn from.
+
+    A straight line fits better than one fixed shift, because the backup is much too cold at these climbs when it
+    predicts hard frost and nearly right around zero.
+    """
+    if len(pairs) < LEARN_HOURS or pstdev(f for f, _ in pairs) < 1:
+        return None
+    line = linear_regression([f for f, _ in pairs], [t for _, t in pairs])
+    slope = max(0.0, min(1.0, line.slope))
+    mean_f, mean_t = (sum(p[i] for p in pairs) / len(pairs) for i in (0, 1))
+    return mean_t - slope * mean_f, slope
+
+
 def hourly(store, site, stations, now):
     """One row per hour from the start of the history to the end of the forecast."""
     today = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -72,10 +88,10 @@ def hourly(store, site, stations, now):
     model = store.model(site["id"], key(start), key(end))
     # Hours after the last fetch hold what was expected then, not what the model later settled on.
     fetched = store.fetched("Open-Meteo")
-    source, made, backup = "Open-Meteo", fetched, {}
+    source, made, backup, line = "Open-Meteo", fetched, {}, None
     if store.fetched("MET Norway") > fetched:
         source, made = "MET Norway", store.fetched("MET Norway")
-        backup = store.backup(site["id"], key(now), key(end))
+        backup = store.backup(site["id"], key(start), key(end))
 
     def reading(group, time, field):
         for s in group:
@@ -115,9 +131,18 @@ def hourly(store, site, stations, now):
               if r["t"] is not None and r["model_t"] is not None and now - r["when"] < timedelta(hours=48)]
     bias = max(-4.0, min(4.0, sum(recent) / len(recent))) if len(recent) >= 12 else 0.0
     if backup:
-        # No past to compare with, so start from the stations and fade over to the forecast in a day.
-        here = [r["t"] for r in rows if r["when"] <= now and r["t"] is not None and now - r["when"] < timedelta(hours=3)]
+        measured = [r for r in rows if r["when"] <= now and r["t"] is not None]
+        line = learn_line([(backup[key(r["when"])]["t"], r["t"]) for r in measured
+                           if backup.get(key(r["when"]), {}).get("t") is not None])
+        if line:
+            for r in rows:
+                if r["forecast"] and r["model_t"] is not None:
+                    r["model_t"] = line[0] + line[1] * r["model_t"]
+        # Start from the stations and fade over to the forecast in a day.
         there = backup.get(key(now), {}).get("t")
+        if there is not None and line:
+            there = line[0] + line[1] * there
+        here = [r["t"] for r in measured if now - r["when"] < timedelta(hours=3)]
         bias = here[-1] - there if here and there is not None else 0.0
     for r in rows:
         if r["t"] is None and r["model_t"] is not None:
@@ -129,7 +154,7 @@ def hourly(store, site, stations, now):
         if t is not None and p is not None:
             r["rain"] = p * rain_share(t)
             r["snow"] = (p - r["rain"]) * 0.7  # cm of new snow per mm of water, as in Open-Meteo
-    return rows, {"bias": round(bias, 1), "source": source, "made": made}
+    return rows, {"bias": round(bias, 1), "source": source, "made": made, "corrected": bool(line)}
 
 
 def total(rows, field):

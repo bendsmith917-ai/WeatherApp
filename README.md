@@ -38,7 +38,8 @@ Older hours stay in `data/weather.db`.
 The temperature at each climb is worked out hour by hour between a low and a high station, which
 also handles days when the valley is colder than the mountain. If stations are missing, the model fills in,
 and if the model is missing, the gauge at Þingvellir or Skrauthólar stands in for past rain and snow.
-MET Norway asks callers to say who they are. Set `ICEWEATHER_CONTACT` to your address to do that.
+MET Norway was several degrees too cold at these climbs in late December 2026, so after 48 hours of its forecasts have been
+saved, new ones are corrected by how the old ones compared with the stations. MET Norway asks callers to say who they are. Set `ICEWEATHER_CONTACT` to your address to do that.
 
 ## The ice estimate
 
