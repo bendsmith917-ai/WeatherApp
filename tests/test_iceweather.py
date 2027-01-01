@@ -172,6 +172,24 @@ class AnalysisTest(unittest.TestCase):
         self.assertAlmostEqual(start, 1)
         self.assertAlmostEqual(slope, 0.4)
 
+    def test_new_climb_borrows_the_correction_of_a_climb_at_similar_height(self):
+        store = Store(":memory:")
+        old, new = SITES[0], {**SITES[0], "id": "new", "elevation": SITES[0]["elevation"] + 50}
+        high = {**new, "elevation": SITES[0]["elevation"] + 500}
+        for h in range(-100, 100):
+            time = analysis.key(NOW + timedelta(hours=h))
+            if h <= 0:
+                store.save_obs(1685, [{"time": time, "t": h % 5 - 4}])
+                store.save_obs(1590, [{"time": time, "t": h % 5 - 4}])
+                store.save_backup(old["id"], [{"time": time, "t": 2 * (h % 5 - 4)}])
+            else:
+                store.save_backup("new", [{"time": time, "t": -8}])
+        store.set_fetched("MET Norway", analysis.key(NOW))
+        rows, forecast = analysis.hourly(store, new, STATIONS, NOW, [old, new])
+        self.assertEqual(forecast["lender"], old["name"])
+        self.assertAlmostEqual(next(r["model_t"] for r in rows if r["forecast"]), -4)
+        self.assertIsNone(analysis.hourly(store, high, STATIONS, NOW, [old, high])[1]["lender"])
+
     def test_empty_history_is_unknown(self):
         got = analysis.analyse(Store(":memory:"), SITES[0], STATIONS, NOW)
         self.assertEqual(got["now"]["status"], "unknown")

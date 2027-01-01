@@ -54,7 +54,7 @@ def main():
     store = Store(args.db)
     problems = update(store, stations, sites, now) if args.command != "report" else []
     if args.command != "update":
-        results = [analysis.analyse(store, s, stations, now) for s in sites]
+        results = [analysis.analyse(store, s, stations, now, sites) for s in sites]
         page = report.render(results, stations, analysis.gauge_totals(store, now), now, problems)
         Path(args.out).write_text(page, "utf-8")
         for r in results:
