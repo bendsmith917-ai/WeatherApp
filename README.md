@@ -80,7 +80,7 @@ three are rough. To add or move one, edit `tools/climbs.json` and run
 The page needs every climb to be inside the maps in `iceweather/maps.json`. After changing their bounds, run
 `tools/build_map.py`.
 
-To keep a route guide with a climb, save it as `data/guides/<climb id>.pdf` and make its pages with
+To keep a route guide with a climb, turn its PDF into pages with
 `pdftoppm -r 130 -jpeg <file>.pdf data/guides/<climb id>`. They are built into your page, so they open without a signal.
 That folder is not in git, because guides usually belong to someone else.
 

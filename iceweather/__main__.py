@@ -48,7 +48,7 @@ def main():
     parser.add_argument("command", nargs="?", choices=["update", "report"])
     parser.add_argument("--db", default="data/weather.db")
     parser.add_argument("--out", default="report.html")
-    parser.add_argument("--guides", default="data/guides", help="folder with route guides, <climb id>.pdf")
+    parser.add_argument("--guides", default="data/guides", help="folder with route guide pages, <climb id>-1.jpg")
     args = parser.parse_args()
     now = datetime.now(timezone.utc).replace(tzinfo=None, minute=0, second=0, microsecond=0)
     stations, sites = load_config()

@@ -4,14 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ice conditions: Kjós and Hvalfjörður</title>
+<meta name="claude:search" content="Ice climbing conditions for Kjós and Hvalfjörður in Iceland. Maps of the climbs, and for each one ten days of temperature, rain and snow, a five day forecast and an estimate of how thick, airy and brittle the ice may be. A weather dashboard with charts and a table.">
 <style>
 :root { color-scheme: light; --page:#f4f6f7; --card:#fff; --ink:#191919; --soft:#5e6468; --line:#dfe3e5;
   --temp:#257de0; --rain:#257de0; --snow:#00b894;
   --brittle:#1757ac; --cold:#338ced; --mild:#84b9f3; --thaw:#f3a3a0; --warm:#dc3c3d;
   --good:#0aac23; --fair:#fbb315; --poor:#f18a59; --bad:#dc3c3d; --unknown:#8b9195; }
-@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page:#101213; --card:#191919;
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { color-scheme: dark; --page:#101213; --card:#191919;
   --ink:#efefef; --soft:#a3a8ab; --line:#33383b; --temp:#338ced; --rain:#338ced; --snow:#00a888;
   --thaw:#c98482; } }
+/* The same colours, for a viewer that sets the theme itself. */
+:root[data-theme=dark] { color-scheme: dark; --page:#101213; --card:#191919;
+  --ink:#efefef; --soft:#a3a8ab; --line:#33383b; --temp:#338ced; --rain:#338ced; --snow:#00a888;
+  --thaw:#c98482; }
 * { box-sizing:border-box }
 body { margin:0; background:var(--page); color:var(--ink); font:16px/1.5 system-ui,sans-serif }
 main { max-width:980px; margin:auto; padding:24px 16px 48px }
@@ -206,11 +211,10 @@ const traits = ice => el("div", { className: "traits" }, ...ice.character.map(c 
   const scale = el("span", { className: "scale" }, ...[0, 1, 2].map(k => el("i", { className: k <= c.level ? "on" : "" })));
   scale.setAttribute("aria-hidden", "true");
   return el("div", {}, el("strong", {}, scale, `${c.name}: ${c.label.toLowerCase()}`),  ...c.why.map(claim)) }));
-const guide = (s, g) => { const box = el("details", { className: "guide" }, el("summary", {}, `Route guide (PDF, ${g.pages.length} pages)`),
-    el("p", {}, el("a", { href: g.pdf, download: s.id + ".pdf" }, "Save the PDF")));
+const guide = pages => { const box = el("details", { className: "guide" }, el("summary", {}, `Route guide (${pages.length} pages)`));
   // The pages are only drawn when asked for.
   box.addEventListener("toggle", () => box.append(el("div", { className: "scroll" },
-    ...g.pages.map((src, n) => el("img", { src, alt: `Route guide, page ${n + 1}` })))), { once: true });
+    ...pages.map((src, n) => el("img", { src, alt: `Route guide, page ${n + 1}` })))), { once: true });
   return box };
 function show(i) {
   shown = i; W = Math.max(280, $("climb").clientWidth - 40); plot = W - L - R;
@@ -223,7 +227,7 @@ function show(i) {
     el("p", { className: "soft" }, `${s.area}, ${s.elevation} m, facing ${facing}. ${s.note} `,
       el("a", { href: s.guide, target: "_blank", rel: "noopener" }, "Ísalp guide"), " · ",
       el("a", { href: `https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}`, target: "_blank", rel: "noopener" }, "Open in Google Maps")),
-    ...(D.guides[s.id] ? [guide(s, D.guides[s.id])] : []),
+    ...(D.guides[s.id] ? [guide(D.guides[s.id])] : []),
     state(r.now), ...(r.now.character.length ? [traits(r.now), el("p", {}, `Ice was forming for ${r.now.forming} hours and thawing for ${r.now.thawing} hours since ${dayName(r.days[0].date)}.`)] : []),
     ...r.now.reasons.map(claim),
     ...r.now.warnings.map(c => el("div", { className: "warn" }, el("strong", {}, "⚠ Pillars"), claim(c))),
