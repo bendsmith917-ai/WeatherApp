@@ -13,10 +13,11 @@ def data_url(kind, path):
 
 
 def load_guides(folder):
-    """Your own route guides: <climb id>.pdf, with pages to show on the page as <climb id>-1.jpg and so on."""
-    return {pdf.stem: {"pdf": data_url("application/pdf", pdf),
-                       "pages": [data_url("image/jpeg", p) for p in sorted(pdf.parent.glob(pdf.stem + "-[0-9]*.jpg"))]}
-            for pdf in sorted(Path(folder).glob("*.pdf"))}
+    """Pages of your own route guides, in order: <climb id>-1.jpg and so on."""
+    guides = {}
+    for page in sorted(Path(folder).glob("*-[0-9]*.jpg"), key=lambda p: (len(p.stem), p.stem)):
+        guides.setdefault(page.stem.rpartition("-")[0], []).append(data_url("image/jpeg", page))
+    return guides
 
 
 def load_maps():

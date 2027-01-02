@@ -1,3 +1,4 @@
+import base64
 import json
 import tempfile
 import unittest
@@ -120,11 +121,11 @@ class AnalysisTest(unittest.TestCase):
     def test_guides_are_found_by_climb(self):
         with tempfile.TemporaryDirectory() as folder:
             self.assertEqual(report.load_guides(folder), {})
-            for name in ("glymsgil.pdf", "glymsgil-1.jpg", "glymsgil-2.jpg", "other-1.jpg"):
-                (Path(folder) / name).write_bytes(b"x")
+            for name in ("glymsgil.pdf", "glymsgil-2.jpg", "glymsgil-10.jpg", "brynjudalur-n-1.jpg"):
+                (Path(folder) / name).write_bytes(name.encode())
             guides = report.load_guides(folder)
-        self.assertEqual(list(guides), ["glymsgil"])
-        self.assertEqual(len(guides["glymsgil"]["pages"]), 2)
+        self.assertEqual(set(guides), {"glymsgil", "brynjudalur-n"})
+        self.assertEqual([base64.b64decode(p.partition(",")[2]) for p in guides["glymsgil"]], [b"glymsgil-2.jpg", b"glymsgil-10.jpg"])
 
     def test_climbs_are_inside_the_maps(self):
         west, south, east, north = report.load_maps()[0]["bounds"]
