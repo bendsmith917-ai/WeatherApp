@@ -1,4 +1,5 @@
 import json
+import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -115,6 +116,15 @@ class AnalysisTest(unittest.TestCase):
                     self.assertTrue(c["papers"], c["text"])
                 used.update(c["papers"])
         self.assertLessEqual(used, set(papers))
+
+    def test_guides_are_found_by_climb(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(report.load_guides(folder), {})
+            for name in ("glymsgil.pdf", "glymsgil-1.jpg", "glymsgil-2.jpg", "other-1.jpg"):
+                (Path(folder) / name).write_bytes(b"x")
+            guides = report.load_guides(folder)
+        self.assertEqual(list(guides), ["glymsgil"])
+        self.assertEqual(len(guides["glymsgil"]["pages"]), 2)
 
     def test_climbs_are_inside_the_maps(self):
         west, south, east, north = report.load_maps()[0]["bounds"]

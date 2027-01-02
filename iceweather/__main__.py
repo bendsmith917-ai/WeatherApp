@@ -48,6 +48,7 @@ def main():
     parser.add_argument("command", nargs="?", choices=["update", "report"])
     parser.add_argument("--db", default="data/weather.db")
     parser.add_argument("--out", default="report.html")
+    parser.add_argument("--guides", default="data/guides", help="folder with route guides, <climb id>.pdf")
     args = parser.parse_args()
     now = datetime.now(timezone.utc).replace(tzinfo=None, minute=0, second=0, microsecond=0)
     stations, sites = load_config()
@@ -55,7 +56,8 @@ def main():
     problems = update(store, stations, sites, now) if args.command != "report" else []
     if args.command != "update":
         results = [analysis.analyse(store, s, stations, now, sites) for s in sites]
-        page = report.render(results, stations, analysis.gauge_totals(store, now), now, problems)
+        page = report.render(results, stations, analysis.gauge_totals(store, now), now, problems,
+                             report.load_guides(args.guides))
         Path(args.out).write_text(page, "utf-8")
         for r in results:
             print(f"{r['site']['name']}: {r['now']['label']}")

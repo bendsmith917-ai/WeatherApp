@@ -46,6 +46,7 @@ a { color:inherit } .claim { font-size:.875rem; margin:6px 0 }
 .kind { display:inline-block; font-size:.75rem; line-height:1.4; padding:0 6px; margin-right:6px; border:1px solid var(--soft); border-radius:4px }
 .kind.paper { background:var(--ink); color:var(--card); border-color:var(--ink) } .kind.guess { border-style:dashed }
 #papers li { margin:4px 0 }
+.guide { margin:12px 0 } .guide summary { cursor:pointer; text-decoration:underline } .guide img { display:block; width:max(100%,720px); margin-top:8px }
 .scroll { overflow-x:auto } table { border-collapse:collapse; width:100%; font-size:.875rem; font-variant-numeric:tabular-nums }
 th,td { padding:6px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap }
 th { color:var(--soft); font-weight:500; white-space:normal; vertical-align:bottom; min-width:52px }
@@ -205,6 +206,12 @@ const traits = ice => el("div", { className: "traits" }, ...ice.character.map(c 
   const scale = el("span", { className: "scale" }, ...[0, 1, 2].map(k => el("i", { className: k <= c.level ? "on" : "" })));
   scale.setAttribute("aria-hidden", "true");
   return el("div", {}, el("strong", {}, scale, `${c.name}: ${c.label.toLowerCase()}`),  ...c.why.map(claim)) }));
+const guide = (s, g) => { const box = el("details", { className: "guide" }, el("summary", {}, `Route guide (PDF, ${g.pages.length} pages)`),
+    el("p", {}, el("a", { href: g.pdf, download: s.id + ".pdf" }, "Save the PDF")));
+  // The pages are only drawn when asked for.
+  box.addEventListener("toggle", () => box.append(el("div", { className: "scroll" },
+    ...g.pages.map((src, n) => el("img", { src, alt: `Route guide, page ${n + 1}` })))), { once: true });
+  return box };
 function show(i) {
   shown = i; W = Math.max(280, $("climb").clientWidth - 40); plot = W - L - R;
   const r = D.results[i], s = r.site, today = r.days.find(d => d.date === D.now.slice(0, 10));
@@ -216,6 +223,7 @@ function show(i) {
     el("p", { className: "soft" }, `${s.area}, ${s.elevation} m, facing ${facing}. ${s.note} `,
       el("a", { href: s.guide, target: "_blank", rel: "noopener" }, "Ísalp guide"), " · ",
       el("a", { href: `https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}`, target: "_blank", rel: "noopener" }, "Open in Google Maps")),
+    ...(D.guides[s.id] ? [guide(s, D.guides[s.id])] : []),
     state(r.now), ...(r.now.character.length ? [traits(r.now), el("p", {}, `Ice was forming for ${r.now.forming} hours and thawing for ${r.now.thawing} hours since ${dayName(r.days[0].date)}.`)] : []),
     ...r.now.reasons.map(claim),
     ...r.now.warnings.map(c => el("div", { className: "warn" }, el("strong", {}, "⚠ Pillars"), claim(c))),
