@@ -19,7 +19,7 @@ For each climb the page shows the last 10 days and the next 5:
 - an ice estimate, with the reasons for it
 - how airy, brittle and thin the ice may be, from the hours it spent forming and thawing
 
-Two maps show where the climbs and the weather stations are.
+Three maps show where the climbs and the weather stations are.
 
 Each run fetches the whole 10 days again, so there is no gap if you have not run it for a week.
 Older hours stay in `data/weather.db`.
@@ -38,7 +38,9 @@ Older hours stay in `data/weather.db`.
 The temperature at each climb is worked out hour by hour between a low and a high station, which
 also handles days when the valley is colder than the mountain. If stations are missing, the model fills in,
 and if the model is missing, the gauge at Þingvellir or Skrauthólar stands in for past rain and snow.
-MET Norway asks callers to say who they are. Set `ICEWEATHER_CONTACT` to your address to do that.
+MET Norway was several degrees too cold at these climbs in late December 2026, so after 48 hours of its forecasts have been
+saved, new ones are corrected by how the old ones compared with the stations. A new climb uses the
+correction from the climb closest in height until it has its own. MET Norway asks callers to say who they are. Set `ICEWEATHER_CONTACT` to your address to do that.
 
 ## The ice estimate
 
@@ -68,11 +70,19 @@ south faces (Gauthier 2015, summary only). It never says that a climb is safe. C
 
 ## Climbs
 
-Positions were picked from the terrain data and may be off. To add or move one, edit `tools/climbs.json` and run
+Grades, routes and hazards in the notes come from Ísalp, and each climb links to its page there.
+Positions were picked from the terrain data and may be off. Digri and the four Kjós sectors follow the descriptions in the
+[Hvalfjörður](https://www.isalp.is/en/crag/hvalfjordur) and [Kjós](https://www.isalp.is/en/crag/kjos) guides by Ísalp, which
+give few coordinates: Spori has a published position, Digri is on the sea cliff by the turn-off in the guide, and the other
+three are rough. To add or move one, edit `tools/climbs.json` and run
 `tools/build_sites.py`, which explains what it needs.
 
 The page needs every climb to be inside the maps in `iceweather/maps.json`. After changing their bounds, run
 `tools/build_map.py`.
+
+To keep a route guide with a climb, save it as `data/guides/<climb id>.pdf` and make its pages with
+`pdftoppm -r 130 -jpeg <file>.pdf data/guides/<climb id>`. They are built into your page, so they open without a signal.
+That folder is not in git, because guides usually belong to someone else.
 
 ## Tests
 

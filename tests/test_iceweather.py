@@ -1,4 +1,5 @@
 import json
+import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -116,6 +117,15 @@ class AnalysisTest(unittest.TestCase):
                 used.update(c["papers"])
         self.assertLessEqual(used, set(papers))
 
+    def test_guides_are_found_by_climb(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(report.load_guides(folder), {})
+            for name in ("glymsgil.pdf", "glymsgil-1.jpg", "glymsgil-2.jpg", "other-1.jpg"):
+                (Path(folder) / name).write_bytes(b"x")
+            guides = report.load_guides(folder)
+        self.assertEqual(list(guides), ["glymsgil"])
+        self.assertEqual(len(guides["glymsgil"]["pages"]), 2)
+
     def test_climbs_are_inside_the_maps(self):
         west, south, east, north = report.load_maps()[0]["bounds"]
         for place in [*SITES, *STATIONS.values()]:
@@ -165,6 +175,30 @@ class AnalysisTest(unittest.TestCase):
         # Today was only forecast by the old run, so it uses the gauge and the station's gusts.
         self.assertEqual(got["gauge_hours"], 24)
         self.assertEqual(got["days"][10]["gust"], 7)
+
+    def test_backup_correction_is_learned_from_old_forecasts(self):
+        self.assertIsNone(analysis.learn_line([(-10, -3)] * 10))
+        start, slope = analysis.learn_line([(-t, 1 - 0.4 * t) for t in range(12)] * 5)
+        self.assertAlmostEqual(start, 1)
+        self.assertAlmostEqual(slope, 0.4)
+
+    def test_new_climb_borrows_the_correction_of_a_climb_at_similar_height(self):
+        store = Store(":memory:")
+        old, new = SITES[0], {**SITES[0], "id": "new", "elevation": SITES[0]["elevation"] + 50}
+        high = {**new, "elevation": SITES[0]["elevation"] + 500}
+        for h in range(-100, 100):
+            time = analysis.key(NOW + timedelta(hours=h))
+            if h <= 0:
+                store.save_obs(1685, [{"time": time, "t": h % 5 - 4}])
+                store.save_obs(1590, [{"time": time, "t": h % 5 - 4}])
+                store.save_backup(old["id"], [{"time": time, "t": 2 * (h % 5 - 4)}])
+            else:
+                store.save_backup("new", [{"time": time, "t": -8}])
+        store.set_fetched("MET Norway", analysis.key(NOW))
+        rows, forecast = analysis.hourly(store, new, STATIONS, NOW, [old, new])
+        self.assertEqual(forecast["lender"], old["name"])
+        self.assertAlmostEqual(next(r["model_t"] for r in rows if r["forecast"]), -4)
+        self.assertIsNone(analysis.hourly(store, high, STATIONS, NOW, [old, high])[1]["lender"])
 
     def test_empty_history_is_unknown(self):
         got = analysis.analyse(Store(":memory:"), SITES[0], STATIONS, NOW)

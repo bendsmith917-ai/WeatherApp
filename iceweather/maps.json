@@ -4,5 +4,8 @@
             ["Reykjavík", 64.135, -21.88], ["Akrafjall", 64.333, -21.925], ["Þingvallavatn", 64.175, -21.13]]},
  {"id": "inner", "title": "Inner Hvalfjörður", "bounds": [-21.47, 64.335, -21.21, 64.41], "stations": false,
   "names": [["Múlafjall", 64.3715, -21.372], ["Brynjudalur", 64.3585, -21.36], ["Botnsdalur", 64.3825, -21.31],
-            ["Hvalfjörður", 64.385, -21.445]]}
+            ["Hvalfjörður", 64.385, -21.445]]},
+ {"id": "kjos", "title": "Kjós", "bounds": [-21.51, 64.248, -21.29, 64.3155], "stations": false,
+  "names": [["Laxá", 64.299, -21.447], ["Kjósarskarð", 64.2575, -21.350], ["Skálafellsháls", 64.2570, -21.432],
+            ["Hlíðar", 64.2790, -21.325]]}
 ]
